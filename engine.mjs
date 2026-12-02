@@ -130,6 +130,15 @@ export function calendar(s) {
   }
   return {sourceTotal,registeredAssets,total:(sources,from,to)=>sources.reduce((n,src)=>n+sourceTotal(src,from,to),0)}
 }
+export function closePreviousMonth(state,now) {
+  const end=new Date(year(now),month(now),1)
+  const start=addMonths(end,-1)
+  const monthKey=iso(start)
+  if(state.closedMonth?.month>=monthKey || !state.sources.some(src=>src.start<iso(end))) return state
+  const amount=calendar(state.schedule).total(state.sources,start,end)
+  if(!Number.isFinite(amount)) return state
+  return {...state,closedMonth:{month:monthKey,amount,currency:state.currency}}
+}
 export function nextRestDay(today,schedule) {
   let candidate=nextDay(today)
   for(let i=0;i<7;i++,candidate=nextDay(candidate)) {

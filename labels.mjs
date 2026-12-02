@@ -1,4 +1,5 @@
 const entries = {
+ previousMonthEstimate:['지난달 예상 수익 (저장값)','先月の推定収益（保存値）','Last month’s saved estimate'],
  monthlyAccrued:['이번 달 누적 수익','今月の累計収益','This month so far'],
  monthlyProjected:['이번 달 예상 총수익','今月の予想総収益','Projected monthly total'],
  monthlyAssetIncome:['이번 달 자산 수익 (월급 제외)','今月の資産収益（給与を除く）','Monthly asset earnings'],

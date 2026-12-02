@@ -1,4 +1,4 @@
-import {addMonths,calendar,date,day,defaults,iso,isLunchBreak,nextDay,nextRestDay,payday,windows,workCountdown} from './engine.mjs'
+import {addMonths,calendar,closePreviousMonth,date,day,defaults,iso,isLunchBreak,nextDay,nextRestDay,payday,windows,workCountdown} from './engine.mjs'
 import {translate} from './labels.mjs'
 import {currencies,methods,types,valid,validDate} from './storage.mjs'
 
@@ -34,8 +34,16 @@ function notify(message) {
   clearTimeout(noticeTimer)
   noticeTimer=setTimeout(()=>$('notice').textContent='',3600)
 }
-function commit(next) {
+function commit(next,restoring=false) {
   if(!valid(next)) return 'invalid'
+  if(!restoring) {
+    // Close the month using the settings that applied before this edit.
+    const saved=read().closedMonth
+    const previous=saved&&(!state.closedMonth||saved.month>=state.closedMonth.month)
+      ? {...state,closedMonth:saved} : state
+    const {closedMonth}=closePreviousMonth(previous,new Date())
+    if(closedMonth) next={...next,closedMonth}
+  }
   try { localStorage.setItem(key,JSON.stringify(next)) } catch { return 'storage' }
   state=next
   model=calendar(state.schedule)
@@ -68,6 +76,10 @@ function idleReason(sources,today,ms,work) {
   return 'idleZero'
 }
 const sourceName=s=>esc(s.name||t(s.type))
+const endedBadge=s=>s.end
+  ? `<small class="source-ended" data-source-end="${s.end}" ${s.end>=iso(new Date())?'hidden':''}>${t('idleEnded')}</small>`
+  : ''
+let refreshedDay='', nextAssetRefresh=0
 let nextSample=0, sample=null, chartDay='', coinDay='', coinMilestone=null
 const workCheer=['cheerWork','cheerWorkTwo','cheerWorkThree'][Math.floor(Math.random()*3)]
 function render() {
@@ -91,6 +103,7 @@ function render() {
     + (!mini && ['dashboard','sources'].includes(page)?btn('add','source','plus','id="add-source" class="primary"'):'')
   root.innerHTML=({dashboard,sources,history,settings})[page]()
   nextSample=0
+  nextAssetRefresh=0
   chartDay=''
   coinMilestone=null
   update(Date.now())
@@ -132,7 +145,7 @@ function mobileDashboard() {
   const selected=state.sources.find(s=>s.id===state.home?.source)
   const period=homePeriod(selected)
   const shown=selected?[selected]:state.sources
-  const rows=shown.map(s=>`<div class="compact-row"><span>${sourceName(s)}</span><strong class="compact-income ${s.type}" id="compact-source-${s.id}"></strong></div>`).join('')
+  const rows=shown.map(s=>`<div class="compact-row"><span>${sourceName(s)} ${endedBadge(s)}</span><strong class="compact-income ${s.type}" id="compact-source-${s.id}"></strong></div>`).join('')
   return `<section class="compact-panel" aria-label="${t('dashboard')}">
     <header class="compact-header"><span class="compact-brand"><img src="./icon-192.png" width="22" height="22" alt=""> MONEY GROW</span>
       <div><span class="compact-status" id="compact-status"><i></i><span id="compact-live"></span></span>${btn('settings','page:settings','settings')}</div>
@@ -188,7 +201,7 @@ function dashboard() {
 }
 function sourceRows(editable) {
   if(!state.sources.length) return `<p class="empty">${t('empty')}</p>`
-  return state.sources.map(s=>`<div class="row"><div><span class="row-name">${sourceName(s)}</span><span class="muted">${t(methods[s.method])} · ${s.method==='simple'||s.method==='compound'?interestPercentage(s.rate/100):format(s.amount)}</span></div>${editable?maturity(s):''}<div class="row-actions">${editable?btn('edit','source:'+s.id)+btn('remove','delete-source:'+s.id,'','class="danger"'):`<span class="badge">${t(s.timing==='work'?'worktime':'always')}</span>`}</div></div>`).join('')
+  return state.sources.map(s=>`<div class="row"><div><span class="row-name">${sourceName(s)} ${endedBadge(s)}</span><span class="muted">${t(methods[s.method])} · ${s.method==='simple'||s.method==='compound'?interestPercentage(s.rate/100):format(s.amount)}</span></div>${editable?maturity(s):''}<div class="row-actions">${editable?btn('edit','source:'+s.id)+btn('remove','delete-source:'+s.id,'','class="danger"'):`<span class="badge">${t(s.timing==='work'?'worktime':'always')}</span>`}</div></div>`).join('')
 }
 const sources=()=>`<section class="card">${sourceRows(true)}</section>`
 function assetCard(inSettings=false) {
@@ -202,7 +215,7 @@ function assetCard(inSettings=false) {
     <div class="foot"><span class="muted">${t('manualAssets')}</span><strong data-manual-assets>${format(state.assets)}</strong></div>
     <p class="muted asset-estimate-note">${t('registeredAssetsHelp')}</p>`:''}
     <progress aria-label="${t('goal')}" value="${Math.min(1,progress)}" max="1"></progress>
-    <div class="foot"><strong>${percentage(progress)}</strong><span class="muted">${t('goal')} · ${format(state.goal)}</span></div>
+    <div class="foot"><strong data-asset-progress>${percentage(progress)}</strong><span class="muted">${t('goal')} · ${format(state.goal)}</span></div>
     ${inSettings?'':`<div class="foot">${btn('edit','goal')}</div>`}</section>`
 }
 function history() {
@@ -222,9 +235,39 @@ const put=(id,value)=>{
   el.textContent=value
   if(mini&&id.startsWith('rate-')) el.style.setProperty('--metric-length',value.length)
 }
+function refreshAssets(now) {
+  const card=document.querySelector('[data-assets]')
+  if(!card) return
+  const registered=model.registeredAssets(state.sources,now)
+  const totalAssets=registered+state.assets
+  const progress=Math.max(0,totalAssets/state.goal)
+  card.querySelector('[data-asset-total]').textContent=format(totalAssets)
+  card.querySelector('[data-asset-progress]').textContent=percentage(progress)
+  card.querySelector('progress').value=Math.min(1,progress)
+  put('registered-assets',format(registered))
+}
+function refreshStoredMonth(now) {
+  const latest=read()
+  const next=closePreviousMonth(latest,now)
+  if(next===latest) return
+  try {
+    localStorage.setItem(key,JSON.stringify(next))
+    state={...state,closedMonth:next.closedMonth}
+  } catch { /* The dashboard still works when storage is unavailable. */ }
+}
 function update(ms) {
-  if(page!=='dashboard') return
   const now=new Date(ms)
+  if(ms>=nextAssetRefresh) {
+    nextAssetRefresh=ms+30000
+    const todayKey=iso(now)
+    if(todayKey!==refreshedDay) {
+      refreshedDay=todayKey
+      refreshStoredMonth(now)
+      for(const badge of root.querySelectorAll('[data-source-end]')) badge.hidden=badge.dataset.sourceEnd>=todayKey
+    }
+    refreshAssets(now)
+  }
+  if(page!=='dashboard') return
   if(ms>=nextSample || ms<sample?.ms) {
     const [today,...periods]=dates(now), tomorrow=nextDay(today)
     const work=windows(today,state.schedule)
@@ -401,7 +444,12 @@ function incomeSummary() {
   const nextMonth=addMonths(monthStart,1)
   const rest=nextRestDay(today,state.schedule)
   const assetSources=state.sources.filter(src=>['deposit','saving','mmf'].includes(src.type))
+  const previous=state.closedMonth
+  const previousLabel=new Intl.DateTimeFormat(locale(),{year:'numeric',month:'long'})
   const items=[
+    ...(previous?.month===iso(addMonths(monthStart,-1))?[
+      ['previousMonthEstimate',new Intl.NumberFormat(locale(),{style:'currency',currency:previous.currency}).format(previous.amount),previousLabel.format(date(previous.month))]
+    ]:[]),
     ['monthlyAccrued',format(total(monthStart,now))],
     ['monthlyProjected',format(total(monthStart,nextMonth))],
     ['monthlyAssetIncome',format(model.total(assetSources,monthStart,now))],
@@ -542,7 +590,7 @@ root.addEventListener('change',async e=>{
     const next=JSON.parse(await file.text())
     if(!valid(next)) return notify('badFile')
     if(confirm(t('restored'))) {
-      const error=commit(next)
+      const error=commit(next,true)
       if(error) notify(error)
     }
   } catch { notify('badFile') }
@@ -599,7 +647,7 @@ window.addEventListener('storage',e=>{
   if(e.key===key||e.key===null) {state=read();model=calendar(state.schedule);render()}
 })
 window.addEventListener('resize',drawChart)
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)nextSample=0})
+document.addEventListener('visibilitychange',()=>{if(!document.hidden) { nextSample=0;nextAssetRefresh=0 }})
 function frame() {
   if(!document.hidden) update(Date.now())
   requestAnimationFrame(frame)
