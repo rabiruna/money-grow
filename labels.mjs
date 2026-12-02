@@ -1,5 +1,5 @@
 const entries = {
- previousMonthEstimate:['지난달 예상 수익 (저장값)','先月の推定収益（保存値）','Last month’s saved estimate'],
+ previousMonthEstimate:['지난달 예상 수익 (직전 한 달만 보관)','先月の推定収益（直近1か月のみ保存）','Last month’s estimate (one month kept)'],
  monthlyAccrued:['이번 달 누적 수익','今月の累計収益','This month so far'],
  monthlyProjected:['이번 달 예상 총수익','今月の予想総収益','Projected monthly total'],
  monthlyAssetIncome:['이번 달 자산 수익 (월급 제외)','今月の資産収益（給与を除く）','Monthly asset earnings'],
@@ -7,7 +7,7 @@ const entries = {
  noRestDay:['휴무일 미설정','休日未設定','No day off scheduled'],closeSummary:['닫기','閉じる','Close'],
  assetTotal:['현재 자산 합계','現在の資産合計','Total current assets'],
  sourceCount:['{count}개','{count}件','{count} listed'],
- dailyTotal:['오늘 하루 예상 합계','今日一日の見込み合計','Projected total today'],
+ dailyTotal:['오늘 전체 예상 수익','今日の全収益見込み','All projected earnings today'],
  registeredAssets:['등록 수익원 추정 합계','登録した収益源の推定合計','Estimated total from sources'],
  manualAssets:['그 외 자산','その他の資産','Other assets'],
  registeredAssetsHelp:['월급을 제외한 원금·예상 납입액·예상 수익의 합계입니다. 출금이나 만기 후 이동한 돈은 자동으로 반영되지 않습니다.','給与を除く元本・予定積立額・推定収益の合計です。出金や満期後の資金移動は自動反映されません。','Total principal, scheduled contributions and estimated earnings, excluding salary. Withdrawals and transfers after maturity are not tracked automatically.'],

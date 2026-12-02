@@ -36,7 +36,8 @@ function notify(message) {
 }
 function commit(next,restoring=false) {
   if(!valid(next)) return 'invalid'
-  if(!restoring) {
+  if(restoring) next=closePreviousMonth(next,new Date())
+  else {
     // Close the month using the settings that applied before this edit.
     const saved=read().closedMonth
     const previous=saved&&(!state.closedMonth||saved.month>=state.closedMonth.month)
