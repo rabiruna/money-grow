@@ -105,6 +105,7 @@ const homePeriods=()=>({auto:t('compactAuto'),today:t('today'),month:t('monthly'
 function homePeriod(source) {
   const configured=state.home?.period
   if(configured && configured!=='auto') return configured
+  if(source?.type==='salary') return 'month'
   return ['deposit','saving','mmf'].includes(source?.type)?'since':'today'
 }
 function showCatReaction(id) {
